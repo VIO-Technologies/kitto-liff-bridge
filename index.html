@@ -56,8 +56,27 @@
       cursor: pointer;
     }
 
-    button[hidden] {
+    button[hidden],
+    section[hidden] {
       display: none;
+    }
+
+    .diagnostic {
+      margin-top: 20px;
+      padding: 16px;
+      border: 1px solid #D5DED5;
+      border-radius: 10px;
+      background: #FFFFFF;
+      font-size: 14px;
+    }
+
+    #userId {
+      width: 100%;
+      box-sizing: border-box;
+      margin-top: 12px;
+      padding: 10px;
+      text-align: center;
+      font-size: 13px;
     }
 
     footer {
@@ -73,7 +92,6 @@
   <main class="container">
 
     <h1>KITTO MATCHA</h1>
-
     <p>Your Matcha, Made Simple.</p>
 
     <div class="status">
@@ -90,8 +108,30 @@
       LINE Login
     </button>
 
+    <section id="diagnostic" class="diagnostic" hidden>
+
+      <strong>DEV User ID Diagnostic</strong>
+
+      <button id="showButton">
+        Show My LINE User ID
+      </button>
+
+      <input id="userId"
+             type="text"
+             aria-label="LINE User ID"
+             readonly
+             hidden>
+
+      <button id="copyButton" hidden>
+        Copy User ID
+      </button>
+
+      <p id="copyStatus" aria-live="polite"></p>
+
+    </section>
+
     <footer>
-      LIFF Bridge V0.2<br><br>
+      LIFF Bridge V0.2.1<br><br>
       Powered by VIO Technologies
     </footer>
 
@@ -103,11 +143,24 @@
     const loginButton =
       document.getElementById("loginButton");
 
+    const diagnostic =
+      document.getElementById("diagnostic");
+
+    const userIdInput =
+      document.getElementById("userId");
+
+    const showButton =
+      document.getElementById("showButton");
+
+    const copyButton =
+      document.getElementById("copyButton");
+
     function setStatus(id, message) {
       document.getElementById(id).textContent = message;
     }
 
     async function initializeLIFF() {
+
       try {
 
         await liff.init({
@@ -126,10 +179,7 @@
 
         if (liff.isLoggedIn()) {
 
-          setStatus(
-            "loginStatus",
-            "Login: SUCCESS"
-          );
+          setStatus("loginStatus", "Login: SUCCESS");
 
           const idToken = liff.getIDToken();
 
@@ -140,29 +190,20 @@
               : "ID Token: NOT AVAILABLE"
           );
 
+          diagnostic.hidden = !idToken;
+
           loginButton.hidden = true;
 
         } else {
 
-          setStatus(
-            "loginStatus",
-            "Login: REQUIRED"
-          );
-
-          setStatus(
-            "tokenStatus",
-            "ID Token: Waiting"
-          );
+          setStatus("loginStatus", "Login: REQUIRED");
 
           loginButton.hidden = liff.isInClient();
         }
 
       } catch (error) {
 
-        setStatus(
-          "sdkStatus",
-          "SDK: FAILED"
-        );
+        setStatus("sdkStatus", "SDK: FAILED");
 
         setStatus(
           "loginStatus",
@@ -173,13 +214,73 @@
           "tokenStatus",
           "ID Token: NOT AVAILABLE"
         );
+
+        diagnostic.hidden = true;
       }
     }
 
     loginButton.addEventListener("click", function () {
+
       if (!liff.isInClient() && !liff.isLoggedIn()) {
         liff.login();
       }
+
+    });
+
+    showButton.addEventListener("click", function () {
+
+      try {
+
+        if (!liff.isLoggedIn()) {
+          return;
+        }
+
+        const decoded = liff.getDecodedIDToken();
+
+        const userId = decoded && decoded.sub;
+
+        if (
+          typeof userId !== "string" ||
+          !/^U[0-9a-f]{32}$/i.test(userId)
+        ) {
+          setStatus("copyStatus", "User ID unavailable");
+          return;
+        }
+
+        userIdInput.value = userId;
+        userIdInput.hidden = false;
+        copyButton.hidden = false;
+        showButton.hidden = true;
+
+      } catch (error) {
+
+        setStatus("copyStatus", "Unable to read User ID");
+
+      }
+
+    });
+
+    copyButton.addEventListener("click", async function () {
+
+      try {
+
+        await navigator.clipboard.writeText(
+          userIdInput.value
+        );
+
+        setStatus("copyStatus", "User ID copied");
+
+      } catch (error) {
+
+        userIdInput.select();
+
+        setStatus(
+          "copyStatus",
+          "Please copy the selected User ID manually"
+        );
+
+      }
+
     });
 
     initializeLIFF();
