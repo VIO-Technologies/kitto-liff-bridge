@@ -1,10 +1,13 @@
-\<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="th">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport"
         content="width=device-width, initial-scale=1.0">
+
   <title>KITTO MATCHA</title>
+
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 
   <style>
     body {
@@ -21,22 +24,44 @@
 
     .container {
       padding: 24px;
+      width: 100%;
+      max-width: 400px;
+      box-sizing: border-box;
     }
 
     h1 {
-      font-size: 36px;
+      font-size: 32px;
       letter-spacing: 3px;
       margin-bottom: 8px;
     }
 
     .status {
       margin-top: 32px;
+      padding: 20px;
+      background: #FFFFFF;
+      border-radius: 12px;
       font-size: 14px;
-      color: #557363;
+      line-height: 1.8;
+    }
+
+    button {
+      width: 100%;
+      margin-top: 20px;
+      padding: 16px;
+      border: none;
+      border-radius: 10px;
+      background: #06C755;
+      color: white;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    button[hidden] {
+      display: none;
     }
 
     footer {
-      margin-top: 48px;
+      margin-top: 40px;
       font-size: 12px;
       color: #888;
     }
@@ -44,18 +69,121 @@
 </head>
 
 <body>
+
   <main class="container">
+
     <h1>KITTO MATCHA</h1>
+
     <p>Your Matcha, Made Simple.</p>
 
     <div class="status">
-      <p>System Under Development</p>
-      <p>LIFF Bridge V0.1</p>
+      <strong>LIFF Authentication Test</strong>
+
+      <p id="sdkStatus">SDK: Initializing...</p>
+      <p id="loginStatus">Login: Waiting</p>
+      <p id="tokenStatus">ID Token: Waiting</p>
+      <p id="environment">Environment: Checking</p>
+      <p>Backend: Not Connected</p>
     </div>
 
+    <button id="loginButton" hidden>
+      LINE Login
+    </button>
+
     <footer>
+      LIFF Bridge V0.2<br><br>
       Powered by VIO Technologies
     </footer>
+
   </main>
+
+  <script>
+    const LIFF_ID = "2013194618-4HThmiDi";
+
+    const loginButton =
+      document.getElementById("loginButton");
+
+    function setStatus(id, message) {
+      document.getElementById(id).textContent = message;
+    }
+
+    async function initializeLIFF() {
+      try {
+
+        await liff.init({
+          liffId: LIFF_ID,
+          withLoginOnExternalBrowser: false
+        });
+
+        setStatus("sdkStatus", "SDK: SUCCESS");
+
+        setStatus(
+          "environment",
+          liff.isInClient()
+            ? "Environment: LINE"
+            : "Environment: Browser"
+        );
+
+        if (liff.isLoggedIn()) {
+
+          setStatus(
+            "loginStatus",
+            "Login: SUCCESS"
+          );
+
+          const idToken = liff.getIDToken();
+
+          setStatus(
+            "tokenStatus",
+            idToken
+              ? "ID Token: RECEIVED"
+              : "ID Token: NOT AVAILABLE"
+          );
+
+          loginButton.hidden = true;
+
+        } else {
+
+          setStatus(
+            "loginStatus",
+            "Login: REQUIRED"
+          );
+
+          setStatus(
+            "tokenStatus",
+            "ID Token: Waiting"
+          );
+
+          loginButton.hidden = liff.isInClient();
+        }
+
+      } catch (error) {
+
+        setStatus(
+          "sdkStatus",
+          "SDK: FAILED"
+        );
+
+        setStatus(
+          "loginStatus",
+          "Please check LIFF configuration"
+        );
+
+        setStatus(
+          "tokenStatus",
+          "ID Token: NOT AVAILABLE"
+        );
+      }
+    }
+
+    loginButton.addEventListener("click", function () {
+      if (!liff.isInClient() && !liff.isLoggedIn()) {
+        liff.login();
+      }
+    });
+
+    initializeLIFF();
+  </script>
+
 </body>
 </html>
