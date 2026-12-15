@@ -46,7 +46,7 @@
 
     button {
       width: 100%;
-      margin-top: 20px;
+      margin-top: 16px;
       padding: 16px;
       border: none;
       border-radius: 10px;
@@ -56,27 +56,21 @@
       cursor: pointer;
     }
 
-    button[hidden],
-    section[hidden] {
+    button[hidden] {
       display: none;
     }
 
-    .diagnostic {
-      margin-top: 20px;
-      padding: 16px;
-      border: 1px solid #D5DED5;
-      border-radius: 10px;
-      background: #FFFFFF;
-      font-size: 14px;
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
     }
 
-    #userId {
-      width: 100%;
-      box-sizing: border-box;
-      margin-top: 12px;
-      padding: 10px;
-      text-align: center;
-      font-size: 13px;
+    .success {
+      color: #188038;
+    }
+
+    .failed {
+      color: #B3261E;
     }
 
     footer {
@@ -95,69 +89,69 @@
     <p>Your Matcha, Made Simple.</p>
 
     <div class="status">
-      <strong>LIFF Authentication Test</strong>
+
+      <strong>Backend Authentication Test</strong>
 
       <p id="sdkStatus">SDK: Initializing...</p>
       <p id="loginStatus">Login: Waiting</p>
       <p id="tokenStatus">ID Token: Waiting</p>
       <p id="environment">Environment: Checking</p>
-      <p>Backend: Not Connected</p>
+
+      <hr>
+
+      <p id="backendStatus">Backend: Waiting</p>
+      <p id="userStatus">User ID: Pending</p>
+      <p id="channelStatus">Channel: Pending</p>
+      <p id="resultStatus">Result: Pending</p>
+
     </div>
 
     <button id="loginButton" hidden>
       LINE Login
     </button>
 
-    <section id="diagnostic" class="diagnostic" hidden>
-
-      <strong>DEV User ID Diagnostic</strong>
-
-      <button id="showButton">
-        Show My LINE User ID
-      </button>
-
-      <input id="userId"
-             type="text"
-             aria-label="LINE User ID"
-             readonly
-             hidden>
-
-      <button id="copyButton" hidden>
-        Copy User ID
-      </button>
-
-      <p id="copyStatus" aria-live="polite"></p>
-
-    </section>
+    <button id="verifyButton" hidden>
+      Verify Authentication
+    </button>
 
     <footer>
-      LIFF Bridge V0.2.1<br><br>
+      LIFF Bridge V0.3<br><br>
+      Development Environment<br><br>
       Powered by VIO Technologies
     </footer>
 
   </main>
 
   <script>
+
     const LIFF_ID = "2013194618-4HThmiDi";
+
+    const BACKEND_URL =
+      "https://script.google.com/macros/s/AKfycbwpWOaWocGqWc09fm7Cij3D0tqRZssm9kzI9hRLpkQDbF7NpGXMmMZV-ed5XlpsYiy5uQ/exec";
 
     const loginButton =
       document.getElementById("loginButton");
 
-    const diagnostic =
-      document.getElementById("diagnostic");
+    const verifyButton =
+      document.getElementById("verifyButton");
 
-    const userIdInput =
-      document.getElementById("userId");
 
-    const showButton =
-      document.getElementById("showButton");
+    // ====================================
+    // 01. STATUS UTILITIES
+    // ====================================
 
-    const copyButton =
-      document.getElementById("copyButton");
+    function setStatus(id, message, style = "") {
 
-    function setStatus(id, message) {
-      document.getElementById(id).textContent = message;
+      const element = document.getElementById(id);
+
+      element.textContent = message;
+      element.className = style;
     }
+
+
+    // ====================================
+    // 02. LIFF INITIALIZATION
+    // ====================================
 
     async function initializeLIFF() {
 
@@ -168,7 +162,11 @@
           withLoginOnExternalBrowser: false
         });
 
-        setStatus("sdkStatus", "SDK: SUCCESS");
+        setStatus(
+          "sdkStatus",
+          "SDK: SUCCESS",
+          "success"
+        );
 
         setStatus(
           "environment",
@@ -179,111 +177,250 @@
 
         if (liff.isLoggedIn()) {
 
-          setStatus("loginStatus", "Login: SUCCESS");
+          setStatus(
+            "loginStatus",
+            "Login: SUCCESS",
+            "success"
+          );
 
-          const idToken = liff.getIDToken();
+          const hasToken =
+            Boolean(liff.getIDToken());
 
           setStatus(
             "tokenStatus",
-            idToken
+            hasToken
               ? "ID Token: RECEIVED"
-              : "ID Token: NOT AVAILABLE"
+              : "ID Token: NOT AVAILABLE",
+            hasToken ? "success" : "failed"
           );
 
-          diagnostic.hidden = !idToken;
-
           loginButton.hidden = true;
+          verifyButton.hidden = !hasToken;
+
+          setStatus(
+            "backendStatus",
+            "Backend: Ready to verify"
+          );
 
         } else {
 
-          setStatus("loginStatus", "Login: REQUIRED");
+          setStatus(
+            "loginStatus",
+            "Login: REQUIRED"
+          );
 
           loginButton.hidden = liff.isInClient();
+          verifyButton.hidden = true;
+
         }
 
       } catch (error) {
 
-        setStatus("sdkStatus", "SDK: FAILED");
-
         setStatus(
-          "loginStatus",
-          "Please check LIFF configuration"
+          "sdkStatus",
+          "SDK: FAILED",
+          "failed"
         );
 
         setStatus(
-          "tokenStatus",
-          "ID Token: NOT AVAILABLE"
+          "resultStatus",
+          "Result: LIFF_INIT_FAILED",
+          "failed"
         );
 
-        diagnostic.hidden = true;
       }
     }
 
-    loginButton.addEventListener("click", function () {
 
-      if (!liff.isInClient() && !liff.isLoggedIn()) {
-        liff.login();
-      }
+    // ====================================
+    // 03. BACKEND AUTHENTICATION
+    // ====================================
 
-    });
+    async function verifyAuthentication() {
 
-    showButton.addEventListener("click", function () {
+      verifyButton.disabled = true;
+
+      setStatus(
+        "backendStatus",
+        "Backend: Verifying..."
+      );
+
+      setStatus("userStatus", "User ID: Pending");
+      setStatus("channelStatus", "Channel: Pending");
+      setStatus("resultStatus", "Result: Pending");
+
+      const controller = new AbortController();
+
+      const timeout = setTimeout(function () {
+        controller.abort();
+      }, 30000);
 
       try {
 
         if (!liff.isLoggedIn()) {
-          return;
+          throw new Error("LOGIN_REQUIRED");
         }
 
-        const decoded = liff.getDecodedIDToken();
+        const idToken = liff.getIDToken();
 
-        const userId = decoded && decoded.sub;
-
-        if (
-          typeof userId !== "string" ||
-          !/^U[0-9a-f]{32}$/i.test(userId)
-        ) {
-          setStatus("copyStatus", "User ID unavailable");
-          return;
+        if (!idToken) {
+          throw new Error("TOKEN_NOT_AVAILABLE");
         }
 
-        userIdInput.value = userId;
-        userIdInput.hidden = false;
-        copyButton.hidden = false;
-        showButton.hidden = true;
+        const response = await fetch(
+          BACKEND_URL,
+          {
+            method: "POST",
 
-      } catch (error) {
+            headers: {
+              "Content-Type":
+                "text/plain;charset=UTF-8"
+            },
 
-        setStatus("copyStatus", "Unable to read User ID");
+            body: JSON.stringify({
+              action: "verify_line_login",
+              idToken: idToken
+            }),
 
-      }
-
-    });
-
-    copyButton.addEventListener("click", async function () {
-
-      try {
-
-        await navigator.clipboard.writeText(
-          userIdInput.value
+            redirect: "follow",
+            credentials: "omit",
+            cache: "no-store",
+            signal: controller.signal
+          }
         );
 
-        setStatus("copyStatus", "User ID copied");
+        if (!response.ok) {
+          throw new Error("HTTP_ERROR");
+        }
 
-      } catch (error) {
-
-        userIdInput.select();
+        const result = await response.json();
 
         setStatus(
-          "copyStatus",
-          "Please copy the selected User ID manually"
+          "backendStatus",
+          "Backend: CONNECTED",
+          "success"
         );
 
-      }
+        if (
+          result.success === true &&
+          result.authenticated === true &&
+          result.userIdVerified === true &&
+          result.channelVerified === true &&
+          result.environment === "DEV" &&
+          result.code === "AUTH_SUCCESS"
+        ) {
 
-    });
+          setStatus(
+            "userStatus",
+            "User ID: VERIFIED",
+            "success"
+          );
+
+          setStatus(
+            "channelStatus",
+            "Channel: VERIFIED",
+            "success"
+          );
+
+          setStatus(
+            "resultStatus",
+            "Result: AUTH_SUCCESS",
+            "success"
+          );
+
+        } else {
+
+          setStatus(
+            "userStatus",
+            "User ID: NOT VERIFIED",
+            "failed"
+          );
+
+          setStatus(
+            "channelStatus",
+            "Channel: NOT CONFIRMED"
+          );
+
+          const safeCodes = [
+            "INVALID_REQUEST",
+            "INVALID_JSON",
+            "INVALID_ACTION",
+            "INVALID_TOKEN_FORMAT",
+            "RATE_LIMIT_EXCEEDED",
+            "LINE_SERVICE_UNAVAILABLE",
+            "LINE_VERIFICATION_FAILED",
+            "INVALID_TOKEN_CLAIMS",
+            "DEV_USER_NOT_ALLOWED",
+            "GATEWAY_ERROR"
+          ];
+
+          const code = safeCodes.includes(result.code)
+            ? result.code
+            : "AUTH_FAILED";
+
+          setStatus(
+            "resultStatus",
+            "Result: " + code,
+            "failed"
+          );
+
+        }
+
+      } catch (error) {
+
+        setStatus(
+          "backendStatus",
+          "Backend: REQUEST FAILED",
+          "failed"
+        );
+
+        setStatus(
+          "resultStatus",
+          error.name === "AbortError"
+            ? "Result: REQUEST_TIMEOUT"
+            : "Result: VERIFICATION_FAILED",
+          "failed"
+        );
+
+      } finally {
+
+        clearTimeout(timeout);
+        verifyButton.disabled = false;
+
+      }
+    }
+
+
+    // ====================================
+    // 04. EVENT HANDLERS
+    // ====================================
+
+    loginButton.addEventListener(
+      "click",
+      function () {
+
+        if (
+          !liff.isInClient() &&
+          !liff.isLoggedIn()
+        ) {
+          liff.login();
+        }
+
+      }
+    );
+
+    verifyButton.addEventListener(
+      "click",
+      verifyAuthentication
+    );
+
+
+    // ====================================
+    // 05. START APPLICATION
+    // ====================================
 
     initializeLIFF();
+
   </script>
 
 </body>
