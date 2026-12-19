@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<title>KITTO MATCHA | Catalog DEV V0.1</title>
+<style>
+:root{color-scheme:light;--green:#184c35;--muted:#627064;--paper:#f5f5ed;--line:#dce5d8}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--green);font:15px/1.5 system-ui,-apple-system,sans-serif}main{max-width:760px;margin:auto;padding:22px 16px 48px}header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:26px}.brand{font-size:25px;font-weight:850;letter-spacing:.07em;line-height:1.1}.tagline{color:var(--muted);font-size:12px;margin-top:5px}.dev{border:1px solid #a7b6a5;border-radius:20px;padding:5px 10px;font-size:11px;font-weight:700;white-space:nowrap}
+h1{font-size:27px;margin:0 0 8px}h2{font-size:19px;margin:0 0 12px}p{margin:0}.panel{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:18px}.meta{font-size:12px;color:var(--muted);margin:5px 0 12px;overflow-wrap:anywhere}.status{margin:10px 0}.status[data-error="true"]{color:#a32e24}.checks{display:grid;gap:6px;margin-bottom:16px;font-size:13px}.checks span{font-weight:650}.actions{display:flex;gap:8px;flex-wrap:wrap}button{font:inherit;border:0;cursor:pointer;border-radius:12px;padding:11px 15px;font-weight:650;background:var(--green);color:white}button:disabled{opacity:.5;cursor:default}button:focus-visible{outline:3px solid #7d9d53;outline-offset:2px}button.ghost{background:white;color:var(--green);border:1px solid var(--line)}[hidden]{display:none!important}.toolbar{display:flex;gap:8px;overflow-x:auto;padding:3px 2px 12px;scrollbar-width:thin}.toolbar button{flex:none;border-radius:24px;background:white;border:1px solid var(--line);color:var(--green);padding:8px 14px;font-size:13px}.toolbar button[aria-pressed="true"]{background:var(--green);color:white;border-color:var(--green)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.product{min-width:0;background:white;border:1px solid var(--line);border-radius:15px;overflow:hidden}.photo{aspect-ratio:1.2;background:#e8ede3;display:grid;place-items:center;color:#647966;font-size:12px;text-align:center}.photo img{width:100%;height:100%;object-fit:contain;display:block;background:#fff}.body{padding:12px}.name{font-size:15px;line-height:1.35;margin:0 0 3px;overflow-wrap:anywhere}.en{font-size:12px;color:var(--muted);overflow-wrap:anywhere}.description{font-size:12px;color:var(--muted);margin:7px 0;overflow-wrap:anywhere;white-space:pre-line}.price{font-size:19px;font-weight:800;margin:8px 0 2px}.stock{font-size:12px}.stock.out{color:#a32e24}.sku{font-size:10px;color:var(--muted);overflow-wrap:anywhere}.footer{font-size:12px;color:var(--muted);margin-top:22px}.notice{color:#936025;font-size:12px;margin-bottom:10px}
+@media(min-width:650px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js" defer></script>
+</head>
+<body>
+<main>
+<header><div><div class="brand">KITTO MATCHA</div><div class="tagline">Your Matcha, Made Simple.</div></div><span class="dev">DEV ONLY · V0.1</span></header>
+<section class="panel" aria-labelledby="connectTitle">
+<h1 id="connectTitle">เลือกสินค้าของคุณ</h1>
+<p class="meta">Gateway V0.2 / Deployment 3 · BRN_DEV_001</p>
+<div class="checks"><div>LINE Login: <span id="loginState">WAITING</span></div><div>Backend Authentication: <span id="authState">NOT RUN</span></div><div>Catalog API: <span id="catalogState">NOT RUN</span></div></div>
+<p id="status" role="status" class="status" aria-live="polite">กำลังเตรียม LINE LIFF...</p>
+<div class="actions"><button id="loginBtn" hidden>เข้าสู่ระบบด้วย LINE</button><button id="retryBtn" class="ghost" hidden>โหลดข้อมูลใหม่</button></div>
+</section>
+<section id="catalog" hidden aria-labelledby="catalogTitle">
+<h2 id="catalogTitle">เมนูสินค้า</h2>
+<p id="summary" class="meta"></p><p id="notice" class="notice" hidden></p>
+<nav id="filters" class="toolbar" aria-label="หมวดหมู่สินค้า"></nav>
+<div id="products" class="grid"></div><p id="empty" hidden>ไม่มีสินค้าในหมวดหมู่นี้</p>
+</section>
+<p class="footer">ทดสอบการอ่านข้อมูลเท่านั้น · ไม่ลงทะเบียนสมาชิก ไม่สร้างคำสั่งซื้อ ไม่รับชำระเงิน</p>
+</main>
+<script>
+'use strict';
+const CONFIG=Object.freeze({liffId:'2013194618-4HThmiDi',branchId:'BRN_DEV_001',endpoint:'https://script.google.com/macros/s/AKfycbwNqPu0axo41WC_0RwjGd1jwsVkuXxoPFIK6ZVjMosJUIKnTVZJyMkivWwBoZgTbNyOew/exec',timeoutMs:20000});
+const $=id=>document.getElementById(id);
+let busy=false, initialized=false, categories=[], items=[], selected=null;
+class SafeError extends Error {}
+function status(message,error=false){$('status').textContent=message;$('status').dataset.error=String(error);}
+function setBusy(value){busy=value;$('retryBtn').disabled=value;$('loginBtn').disabled=value;}
+function setStage(id,state){$(id).textContent=state;}
+function resetCatalog(){categories=[];items=[];selected=null;$('catalog').hidden=true;$('filters').replaceChildren();$('products').replaceChildren();$('notice').hidden=true;}
+function safeCode(value){return typeof value==='string'&&/^[A-Z][A-Z0-9_]{1,63}$/.test(value)?value:'UNEXPECTED_RESPONSE';}
+function rejectResponse(r){throw new SafeError('Backend: '+safeCode(r?.code));}
+async function post(action,idToken){
+  if(!['verify_line_login','get_product_catalog'].includes(action))throw new SafeError('API action not allowed');
+  const body=action==='get_product_catalog'?{action,idToken,branchId:CONFIG.branchId}:{action,idToken};
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),CONFIG.timeoutMs);
+  try{
+    const response=await fetch(CONFIG.endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(body),redirect:'follow',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal});
+    if(!response.ok)throw new SafeError('HTTP '+response.status);
+    let data;try{data=await response.json();}catch{throw new SafeError('Backend ไม่ได้ส่ง JSON ที่ถูกต้อง');}
+    if(!data||typeof data!=='object'||Array.isArray(data))throw new SafeError('โครงสร้าง Response ไม่ถูกต้อง');
+    return data;
+  }catch(error){if(error instanceof SafeError)throw error;if(controller.signal.aborted)throw new SafeError('หมดเวลารอ Backend');throw new SafeError('เชื่อมต่อ Backend ไม่สำเร็จ (ตรวจสอบเครือข่ายและ CORS)');}
+  finally{clearTimeout(timer);}
+}
+function pick(obj,keys){for(const key of keys){const v=obj?.[key];if(typeof v==='string'&&v.trim())return v.trim();}return '';}
+function categoryKeys(category){
+  if(typeof category==='string')return [category.trim()].filter(Boolean);
+  return ['categoryId','categoryCode','category','id','code','categoryName','name','nameTH','nameEN'].map(k=>pick(category,[k])).filter(Boolean);
+}
+function categoryLabel(category){return typeof category==='string'?category:pick(category,['nameTH','categoryNameTH','categoryName','nameEN','categoryNameEN','name','categoryCode','categoryId','code','id']);}
+function itemCategoryKeys(item){
+  const keys=['categoryId','categoryCode','category','categoryName','categoryNameTH','categoryNameEN'].map(k=>pick(item,[k])).filter(Boolean);
+  if(item?.category&&typeof item.category==='object')keys.push(...categoryKeys(item.category));
+  return keys;
+}
+const normalized=s=>s.trim().toLowerCase();
+function matches(item,category){const keys=new Set(categoryKeys(category).map(normalized));return itemCategoryKeys(item).some(key=>keys.has(normalized(key)));}
+function el(tag,cls,value){const node=document.createElement(tag);if(cls)node.className=cls;if(value!==undefined)node.textContent=value;return node;}
+function safeImageUrl(value){
+  if(typeof value!=='string'||!value.trim())return null;
+  try{const url=new URL(value,location.href);if(url.protocol==='https:'&&!url.username&&!url.password)return url.href;}catch{}
+  return null;
+}
+function render(){
+  $('filters').replaceChildren();$('products').replaceChildren();
+  [{label:'ทั้งหมด',index:null},...categories.map((c,i)=>({label:categoryLabel(c)||'หมวด '+(i+1),index:i}))].forEach(({label,index})=>{
+    const b=el('button','',label);b.type='button';b.setAttribute('aria-pressed',String(selected===index));b.onclick=()=>{selected=index;render();};$('filters').append(b);
+  });
+  const visible=selected===null?items:items.filter(item=>matches(item,categories[selected]));
+  for(const item of visible){
+    const card=el('article','product'),photo=el('div','photo','ไม่มีรูปสินค้า');
+    const url=safeImageUrl(item.imageUrl);
+    if(url){const img=el('img');img.alt=pick(item,['nameTH','nameEN','skuCode']);img.loading='lazy';img.referrerPolicy='no-referrer';img.onerror=()=>photo.replaceChildren(document.createTextNode('ไม่สามารถโหลดรูปได้'));photo.replaceChildren(img);img.src=url;}
+    const body=el('div','body');body.append(el('h3','name',pick(item,['nameTH','nameEN','skuCode'])||'ไม่ระบุชื่อสินค้า'));
+    if(item.nameEN&&item.nameEN!==item.nameTH)body.append(el('p','en',String(item.nameEN)));
+    if(typeof item.description==='string'&&item.description.trim())body.append(el('p','description',item.description));
+    const price=Number.isSafeInteger(item.priceSatang)&&item.priceSatang>=0?new Intl.NumberFormat('th-TH',{style:'currency',currency:'THB',minimumFractionDigits:0,maximumFractionDigits:2}).format(item.priceSatang/100):'ไม่ระบุราคา';
+    body.append(el('p','price',price));
+    const q=item.availableQuantity;const valid=Number.isSafeInteger(q)&&q>=0;
+    body.append(el('p','stock'+(valid&&q===0?' out':''),valid?(q===0?'สินค้าหมด':'คงเหลือ '+q+' ชิ้น'):'ไม่ทราบจำนวนคงเหลือ'));
+    body.append(el('p','sku',pick(item,['skuCode','skuId'])));card.append(photo,body);$('products').append(card);
+  }
+  $('empty').hidden=visible.length!==0;
+}
+function acceptCatalog(r){
+  if(r.code!=='CATALOG_SUCCESS'||r.success===false)rejectResponse(r);
+  const data=r.data&&typeof r.data==='object'&&!Array.isArray(r.data)?r.data:r;
+  for(const o of [r,data]){
+    if(o.environment!==undefined&&o.environment!=='DEV')throw new SafeError('Environment ไม่ใช่ DEV');
+    if(o.branchId!==undefined&&o.branchId!==CONFIG.branchId)throw new SafeError('Branch ID ไม่ตรงกับ DEV');
+  }
+  if(!Array.isArray(data.categories)||!Array.isArray(data.items)||data.items.some(i=>!i||typeof i!=='object'||Array.isArray(i)))throw new SafeError('Catalog Response ไม่มี categories[] / items[] ที่ถูกต้อง');
+  categories=data.categories;items=data.items;
+  const incomplete=items.filter(i=>!Number.isSafeInteger(i.priceSatang)||i.priceSatang<0||!Number.isSafeInteger(i.availableQuantity)||i.availableQuantity<0).length;
+  const unmapped=items.filter(i=>!categories.some(c=>matches(i,c))).length;
+  const total=items.reduce((sum,i)=>sum+(Number.isSafeInteger(i.availableQuantity)&&i.availableQuantity>=0?i.availableQuantity:0),0);
+  $('summary').textContent=items.length+' SKU · '+categories.length+' หมวด · '+(items.every(i=>Number.isSafeInteger(i.availableQuantity)&&i.availableQuantity>=0)?total+' ชิ้น':'จำนวนคงเหลือไม่ครบ');
+  const issues=[];
+  if(incomplete)issues.push(incomplete+' SKU มีราคาหรือจำนวนคงเหลือไม่ถูกต้อง');
+  if(unmapped)issues.push(unmapped+' SKU ยังไม่สามารถจับคู่หมวดหมู่ (ดูได้ใน “ทั้งหมด”)');
+  $('notice').textContent=issues.join(' · ');$('notice').hidden=!issues.length;
+  render();$('catalog').hidden=false;
+}
+async function loadCatalog(){
+  if(busy)return;setBusy(true);resetCatalog();setStage('authState','WAITING');setStage('catalogState','NOT RUN');$('retryBtn').hidden=false;
+  let idToken=null,stage='authState';
+  try{
+    if(!initialized||!liff.isLoggedIn())throw new SafeError('กรุณาเข้าสู่ระบบ LINE ก่อน');
+    idToken=liff.getIDToken();if(typeof idToken!=='string'||!idToken)throw new SafeError('ไม่พบ LINE ID Token (ตรวจสอบ openid scope)');
+    status('กำลังตรวจสอบสิทธิ์กับ DEV Backend...');
+    const auth=await post('verify_line_login',idToken);
+    if(auth.success!==true||auth.authenticated!==true||auth.userIdVerified!==true||auth.channelVerified!==true||auth.environment!=='DEV'||auth.code!=='AUTH_SUCCESS')rejectResponse(auth);
+    setStage('authState','PASS · AUTH_SUCCESS');stage='catalogState';setStage('catalogState','WAITING');status('กำลังโหลดรายการสินค้าจริงจาก DEV...');
+    const result=await post('get_product_catalog',idToken);
+    acceptCatalog(result);setStage('catalogState','PASS · CATALOG_SUCCESS');status('โหลดข้อมูลสินค้าสำเร็จ');
+  }catch(error){resetCatalog();setStage(stage,'FAIL');status(error instanceof SafeError?error.message:'เกิดข้อผิดพลาดที่ไม่คาดคิด',true);}
+  finally{idToken=null;setBusy(false);}
+}
+async function init(){
+  if(busy)return;setBusy(true);$('retryBtn').hidden=true;$('loginBtn').hidden=true;
+  try{
+    if(typeof liff==='undefined')throw new SafeError('โหลด LINE LIFF SDK ไม่สำเร็จ');
+    await liff.init({liffId:CONFIG.liffId});initialized=true;
+    if(liff.isLoggedIn()){setStage('loginState','PASS');setBusy(false);await loadCatalog();return;}
+    setStage('loginState','LOGIN REQUIRED');status('กรุณาเข้าสู่ระบบ LINE เพื่อดูสินค้า');$('loginBtn').hidden=false;
+  }catch(error){initialized=false;setStage('loginState','FAIL');status(error instanceof SafeError?error.message:'เริ่มต้น LIFF ไม่สำเร็จ (ตรวจสอบ LIFF ID และ Endpoint URL)',true);$('retryBtn').hidden=false;}
+  finally{setBusy(false);}
+}
+$('loginBtn').onclick=()=>{if(busy||!initialized)return;try{if(liff.isInClient()){status('กรุณาปิดแล้วเปิด LIFF ใหม่จาก LINE',true);return;}setBusy(true);liff.login({redirectUri:location.origin+location.pathname});}catch{setBusy(false);status('เริ่ม LINE Login ไม่สำเร็จ',true);}};
+$('retryBtn').onclick=()=>initialized?loadCatalog():init();
+window.addEventListener('DOMContentLoaded',init,{once:true});
+</script>
+</body>
+</html>
