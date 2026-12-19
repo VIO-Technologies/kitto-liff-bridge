@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>KITTO MATCHA | Membership DEV</title>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+  *{box-sizing:border-box}body{margin:0;min-height:100vh;background:#f5f5ed;color:#174d32;font:16px/1.55 Arial,sans-serif;display:grid;place-items:center;padding:24px}
+  main{width:min(100%,440px)}h1{margin:0;font-size:30px;letter-spacing:1.5px}h2{font-size:19px;margin:8px 0 20px}header{margin-bottom:22px}
+  .panel{background:white;border:1px solid #dce5d9;border-radius:16px;padding:20px}dl{margin:0;display:grid;gap:0}dl>div{display:grid;grid-template-columns:112px 1fr;gap:12px;border-bottom:1px solid #ecf0e9;padding:10px 0}dl>div:last-child{border:0}dt{font-size:13px;color:#51645a}dd{margin:0;overflow-wrap:anywhere;font-weight:600;font-size:14px}
+  button{display:block;width:100%;padding:14px 12px;margin-top:12px;border:1px solid #174d32;border-radius:10px;background:#174d32;color:white;font-size:15px;font-weight:600;cursor:pointer}button.secondary{background:white;color:#174d32}button:disabled{opacity:.5;cursor:default}[hidden]{display:none!important}
+  .ok{color:#18743d}.bad{color:#ad3025}.warn{color:#9a510b}.note{font-size:13px;color:#51645a;margin:14px 0 0}#detail{margin:16px 0 0;font-size:14px;overflow-wrap:anywhere}footer{font-size:12px;color:#61736a;margin-top:24px;text-align:center}
+</style>
+</head>
+<body>
+<main>
+<header><h1>KITTO MATCHA</h1><h2>Membership DEV Test</h2></header>
+<section class="panel" aria-label="ผลการทดสอบ" aria-live="polite">
+<dl>
+<div><dt>Environment</dt><dd>DEV ONLY · Payment disabled</dd></div>
+<div><dt>LINE SDK</dt><dd id="sdk">Initializing…</dd></div>
+<div><dt>LINE Login</dt><dd id="login">Waiting</dd></div>
+<div><dt>ID Token</dt><dd id="token">Waiting</dd></div>
+<div><dt>Backend</dt><dd id="backend">Waiting</dd></div>
+<div><dt>Authentication</dt><dd id="auth">Not tested</dd></div>
+<div><dt>Membership</dt><dd id="membership">Not tested</dd></div>
+<div><dt>CustomerID</dt><dd id="customer">—</dd></div>
+<div><dt>Same Customer</dt><dd id="same">—</dd></div>
+</dl>
+<p id="detail">รอ LINE Login ก่อนเริ่มการทดสอบ</p>
+<button id="loginButton" hidden>LINE Login</button>
+<button id="verifyButton" class="secondary" hidden>1. Verify Authentication</button>
+<button id="membershipButton" hidden>2. Register / Get Customer</button>
+<p class="note">การทดสอบ Membership อาจบันทึกสมาชิกในฐานข้อมูล DEV เมื่อเปิด Gate แล้ว ไม่ใช่หน้าสั่งซื้อหรือชำระเงินจริง</p>
+</section>
+<footer>KITTO LIFF Membership DEV V0.1<br>VIO Technologies</footer>
+</main>
+<script>
+"use strict";
+const LIFF_ID = "2013194618-4HThmiDi";
+const BACKEND_URL = "https://script.google.com/macros/s/AKfycbwNqPu0axo41WC_0RwjGd1jwsVkuXxoPFIK6ZVjMosJUIKnTVZJyMkivWwBoZgTbNyOew/exec";
+const TEST_PAGE_URL = "https://vio-technologies.github.io/kitto-liff-bridge/membership-dev.html";
+const loginButton = document.getElementById("loginButton");
+const verifyButton = document.getElementById("verifyButton");
+const membershipButton = document.getElementById("membershipButton");
+let busy = false;
+let membershipUncertain = false;
+let previousCustomerId = null;
+const knownErrors = new Set([
+  "INVALID_REQUEST","INVALID_JSON","INVALID_ACTION","INVALID_TOKEN_FORMAT",
+  "RATE_LIMIT_EXCEEDED","LINE_SERVICE_UNAVAILABLE","LINE_VERIFICATION_FAILED",
+  "INVALID_TOKEN_CLAIMS","DEV_USER_NOT_ALLOWED","GATEWAY_ERROR",
+  "MEMBERSHIP_DISABLED","INVALID_MEMBERSHIP_CONFIGURATION","MEMBERSHIP_BUSY",
+  "MEMBERSHIP_WRITE_HOLD","MEMBERSHIP_WRITE_UNCONFIRMED","UNSAFE_MEMBERSHIP_WRITE",
+  "IDENTITY_NOT_ACTIVE","CUSTOMER_NOT_ACTIVE","DUPLICATE_LINE_IDENTITY",
+  "DUPLICATE_CUSTOMER_ID","CUSTOMER_NOT_FOUND","MEMBERSHIP_ID_COLLISION",
+  "INVALID_IDENTITY_RECORD","MEMBERSHIP_STATUS_INVALID",
+  "INVALID_MEMBERSHIP_RECORD_COUNT","MEMBERSHIP_ERROR"
+]);
+function status(id,value,style="") {
+  const element=document.getElementById(id);
+  element.textContent=value;
+  element.className=style;
+}
+function showButtons(ready) {
+  verifyButton.hidden=!ready;
+  membershipButton.hidden=!ready;
+  verifyButton.disabled=busy;
+  membershipButton.disabled=busy||membershipUncertain;
+}
+async function initialize() {
+  try {
+    await liff.init({liffId:LIFF_ID,withLoginOnExternalBrowser:false});
+    status("sdk","READY","ok");
+    const loggedIn=liff.isLoggedIn();
+    status("login",loggedIn?"SUCCESS":"REQUIRED",loggedIn?"ok":"warn");
+    loginButton.hidden=loggedIn||liff.isInClient();
+    const hasToken=loggedIn&&Boolean(liff.getIDToken());
+    status("token",hasToken?"RECEIVED — not displayed":"NOT AVAILABLE",hasToken?"ok":"warn");
+    showButtons(hasToken);
+    status("detail",hasToken?"เลือก Verify Authentication ก่อนทดสอบสมาชิก":"เข้าสู่ระบบ LINE หรือเปิดหน้านี้ผ่าน LIFF");
+  } catch (_) {
+    status("sdk","LIFF_INIT_FAILED","bad");
+    status("detail","ตรวจสอบ LIFF Endpoint และการเข้าสู่ระบบ");
+    showButtons(false);
+  }
+}
+function markUncertain() {
+  membershipUncertain=true;
+  status("detail","ผลการเขียนยังไม่ชัดเจน กรุณาตรวจสอบฐานข้อมูล DEV และ Recovery Property ก่อนเริ่มทดสอบใหม่","warn");
+}
+async function callBackend(action) {
+  const isMembership=action==="register_or_get_customer";
+  if(busy||(isMembership&&membershipUncertain))return;
+  busy=true;
+  showButtons(true);
+  const resultId=isMembership?"membership":"auth";
+  status(resultId,"REQUESTING");
+  status("backend","CONNECTING");
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),60000);
+  let requestStarted=false;
+  try {
+    if(!liff.isLoggedIn())throw Error("LOGIN_REQUIRED");
+    const idToken=liff.getIDToken();
+    if(!idToken)throw Error("TOKEN_NOT_AVAILABLE");
+    requestStarted=true;
+    const response=await fetch(BACKEND_URL,{
+      method:"POST",headers:{"Content-Type":"text/plain;charset=UTF-8"},
+      body:JSON.stringify({action,idToken}),redirect:"follow",
+      credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:controller.signal
+    });
+    if(!response.ok)throw Error("HTTP_ERROR");
+    const result=await response.json();
+    if(!result||typeof result!=="object"||Array.isArray(result))throw Error("INVALID_RESPONSE");
+    status("backend","CONNECTED","ok");
+    if(!isMembership&&result.success===true&&result.authenticated===true&&
+       result.userIdVerified===true&&result.channelVerified===true&&
+       result.environment==="DEV"&&result.code==="AUTH_SUCCESS"){
+      status("auth","AUTH_SUCCESS","ok");
+      status("detail","Authentication ผ่านแล้ว หน้า Membership จะบันทึกข้อมูลเฉพาะเมื่อ Gate เปิด");
+      return;
+    }
+    if(isMembership&&result.success===true&&result.authenticated===true&&
+       result.environment==="DEV"&&result.code==="MEMBERSHIP_SUCCESS"&&
+       typeof result.customerId==="string"&&/^CUS_[A-F0-9]{32}$/.test(result.customerId)&&
+       typeof result.isNewCustomer==="boolean"){
+      status("membership",result.isNewCustomer?"NEW_CUSTOMER":"EXISTING_CUSTOMER","ok");
+      status("customer","CUS_…"+result.customerId.slice(-8),"ok");
+      if(previousCustomerId!==null){
+        const same=previousCustomerId===result.customerId;
+        status("same",same?"PASS — same CustomerID":"FAIL — CustomerID changed",same?"ok":"bad");
+      }else{
+        status("same","ทดสอบซ้ำเพื่อเปรียบเทียบ");
+      }
+      previousCustomerId=result.customerId;
+      status("detail","MEMBERSHIP_SUCCESS — ตรวจสอบจำนวนแถวในฐานข้อมูล DEV");
+      return;
+    }
+    if(result.success!==false||result.authenticated!==false)throw Error("UNEXPECTED_RESPONSE");
+    const code=knownErrors.has(result.code)?result.code:"REQUEST_FAILED";
+    status(resultId,code,code==="MEMBERSHIP_DISABLED"?"warn":"bad");
+    if(isMembership&&["MEMBERSHIP_WRITE_HOLD","MEMBERSHIP_WRITE_UNCONFIRMED","GATEWAY_ERROR","REQUEST_FAILED"].includes(code)){
+      markUncertain();
+    }else{
+      status("detail",code==="MEMBERSHIP_DISABLED"?"Safety Gate ปิดอยู่ตามการตั้งค่า DEV":"คำขอถูกปฏิเสธ: "+code);
+    }
+  }catch(error){
+    status("backend","REQUEST FAILED","bad");
+    status(resultId,error.name==="AbortError"?"REQUEST_TIMEOUT":"REQUEST_FAILED","bad");
+    if(isMembership&&requestStarted)markUncertain();
+    else status("detail","คำขอไม่สำเร็จ ตรวจสอบ LINE Login และการเชื่อมต่อ");
+  }finally{
+    clearTimeout(timeout);
+    busy=false;
+    showButtons(liff.isLoggedIn()&&Boolean(liff.getIDToken()));
+  }
+}
+loginButton.addEventListener("click",()=>{if(!liff.isInClient()&&!liff.isLoggedIn())liff.login({redirectUri:TEST_PAGE_URL});});
+verifyButton.addEventListener("click",()=>callBackend("verify_line_login"));
+membershipButton.addEventListener("click",()=>callBackend("register_or_get_customer"));
+initialize();
+</script>
+</body>
+</html>
