@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>KITTO | Live Auth QA DEV</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f4e9;color:#164832;font:16px/1.55 system-ui,sans-serif}main{max-width:540px;margin:auto;padding:22px}header{padding:12px 0 24px}h1{font-size:29px;margin:0;letter-spacing:1px}h2{font-size:20px;margin-top:0}p{margin:7px 0 16px}small{color:#567164}section{background:white;border:1px solid #ced9cd;border-radius:16px;padding:20px;margin-bottom:16px}dl{margin:0}dt{font-size:13px;color:#567164;margin-top:14px}dd{font-weight:700;margin:2px 0 0;overflow-wrap:anywhere}.ok{color:#167342}.bad{color:#a13232}.wait{color:#80632b}button{border:0;background:#164832;color:white;border-radius:10px;font:inherit;font-weight:700;padding:12px;width:100%;margin-top:12px}button:disabled{opacity:.5}button[hidden]{display:none}
+</style>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+</head>
+<body><main>
+<header><h1>KITTO MATCHA</h1><small>STEP 12.6.1 · DEV ONLY · READ ONLY</small></header>
+<section><h2>Live Authentication QA</h2><p>Gateway V0.2 / Deployment 4<br>BRN_DEV_001</p>
+<dl>
+<dt>LINE Login</dt><dd id="login">WAITING</dd>
+<dt>Gateway Health</dt><dd id="health">NOT TESTED</dd>
+<dt>Create Order — pre-check</dt><dd id="gate1">NOT TESTED</dd>
+<dt>Backend Authentication</dt><dd id="auth">NOT TESTED</dd>
+<dt>Product Catalog</dt><dd id="catalog">NOT TESTED</dd>
+<dt>Catalog Baseline</dt><dd id="counts">NOT TESTED</dd>
+<dt>Create Order — post-check</dt><dd id="gate2">NOT TESTED</dd>
+<dt>Overall</dt><dd id="overall">NOT TESTED</dd>
+<dt>Checked at (UTC)</dt><dd id="time">—</dd>
+</dl>
+<button id="loginButton" hidden>เข้าสู่ระบบ LINE</button>
+<button id="runButton" disabled>เริ่มทดสอบ Read-only</button>
+<p id="detail" role="status">รอ LIFF initialization</p>
+</section>
+<small>ไม่สร้าง Order ไม่สมัครสมาชิก ไม่ตัดสต็อก ไม่แสดง LINE token หรือข้อมูลระบุตัวตน</small>
+</main>
+<script>
+"use strict";
+const LIFF_ID="2013194618-4HThmiDi";
+const PAGE="https://vio-technologies.github.io/kitto-liff-bridge/live-auth-qa-v1.html";
+const API="https://script.google.com/macros/s/AKfycbzBDM-KX01ZoYs-ZQc00t6suZLmx08wp0VfAGyYljoMGq0PDdFPwyiUaHg6hyllL0k74w/exec";
+const BRANCH="BRN_DEV_001";
+const $=id=>document.getElementById(id);
+const status=(id,value,cls="")=>{$(id).textContent=value;$(id).className=cls;};
+let ready=false,started=false;
+const expect=(ok,code)=>{if(!ok)throw Error(code);};
+async function request(body){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),60000);
+  try{
+    const options={method:body?"POST":"GET",redirect:"follow",credentials:"omit",
+      cache:"no-store",referrerPolicy:"no-referrer",signal:controller.signal};
+    if(body){options.headers={"Content-Type":"text/plain;charset=UTF-8"};options.body=JSON.stringify(body);}
+    const res=await fetch(API,options);
+    if(!res.ok)throw Error("HTTP_ERROR");
+    const out=await res.json();
+    if(!out||typeof out!=="object"||Array.isArray(out))throw Error("INVALID_RESPONSE");
+    return out;
+  }finally{clearTimeout(timer);}
+}
+function disabled(out){
+  return out.success===false&&out.authenticated===false&&out.code==="ORDER_CREATION_DISABLED";
+}
+function validCatalog(c){
+  if(c.success!==true||c.authenticated!==true||c.environment!=="DEV"||
+     c.code!=="CATALOG_SUCCESS"||c.branchId!==BRANCH||c.paymentEnabled!==false||
+     !Array.isArray(c.categories)||c.categories.length!==4||
+     !Array.isArray(c.items)||c.items.length!==17)return false;
+  const cats=new Set(c.categories.map(x=>x&&x.categoryId));
+  const skus=new Set(c.items.map(x=>x&&x.skuId));
+  return cats.size===4&&skus.size===17&&c.categories.every(x=>x&&typeof x.categoryId==="string"&&x.categoryId)&&
+    c.items.every(x=>x&&typeof x.skuId==="string"&&x.skuId&&cats.has(x.categoryId)&&
+      x.availableQuantity===10&&x.isAvailable===true&&x.currency==="THB"&&
+      Number.isSafeInteger(x.priceSatang)&&x.priceSatang>0)&&
+    c.items.reduce((n,x)=>n+x.availableQuantity,0)===170;
+}
+async function init(){
+  try{
+    expect(location.origin+location.pathname===PAGE,"UNEXPECTED_PAGE");
+    await liff.init({liffId:LIFF_ID,withLoginOnExternalBrowser:false});
+    if(!liff.isLoggedIn()){
+      status("login","LOGIN REQUIRED","wait");
+      $("loginButton").hidden=liff.isInClient();
+      status("detail","เข้าสู่ระบบ LINE ก่อนทดสอบ");
+      return;
+    }
+    expect(Boolean(liff.getIDToken()),"TOKEN_NOT_AVAILABLE");
+    status("login","PASS","ok");ready=true;$("runButton").disabled=false;
+    status("detail","พร้อมทดสอบ Deployment 4");
+  }catch(_){
+    status("login","LIFF NOT READY","bad");
+    status("detail","ตรวจสอบ LIFF Endpoint URL และเปิดผ่าน LINE");
+  }
+}
+$("loginButton").addEventListener("click",()=>{
+  if(!ready&&location.origin+location.pathname===PAGE&&!liff.isInClient()&&!liff.isLoggedIn())
+    liff.login({redirectUri:PAGE});
+});
+$("runButton").addEventListener("click",async()=>{
+  if(!ready||started)return;
+  started=true;$("runButton").disabled=true;
+  let phase="health";
+  status("overall","RUNNING","wait");
+  try{
+    const h=await request(null);
+    expect(h.success===true&&h.system==="KITTO"&&h.environment==="DEV"&&
+      h.version==="0.2"&&h.status==="ONLINE"&&h.paymentEnabled===false&&h.fridgeEnabled===false,"HEALTH");
+    status("health","PASS · ONLINE","ok");
+    phase="gate1";
+    // Deliberately send no token, no cart and no idempotency key for either gate probe.
+    expect(disabled(await request({action:"create_order"})),"GATE");
+    status("gate1","PASS · ORDER_CREATION_DISABLED","ok");
+    phase="auth";
+    expect(liff.isLoggedIn(),"LOGIN_REQUIRED");
+    const idToken=liff.getIDToken();
+    expect(typeof idToken==="string"&&idToken.length>0,"TOKEN_NOT_AVAILABLE");
+    const a=await request({action:"verify_line_login",idToken});
+    expect(a.success===true&&a.authenticated===true&&a.userIdVerified===true&&
+      a.channelVerified===true&&a.environment==="DEV"&&a.code==="AUTH_SUCCESS","AUTH");
+    status("auth","PASS · AUTH_SUCCESS","ok");
+    phase="catalog";
+    const c=await request({action:"get_product_catalog",branchId:BRANCH,idToken});
+    expect(validCatalog(c),"CATALOG");
+    status("catalog","PASS · CATALOG_SUCCESS","ok");
+    status("counts","PASS · 17 SKU / 4 categories / 170 units","ok");
+    phase="gate2";
+    expect(disabled(await request({action:"create_order"})),"GATE");
+    status("gate2","PASS · ORDER_CREATION_DISABLED","ok");
+    status("overall","PASS","ok");
+    status("detail","ส่งภาพผลทดสอบให้ Backend Developer เพื่อตรวจสอบ baseline หลังทดสอบ");
+  }catch(_){
+    status(phase,"FAIL","bad");status("overall","FAIL / STOP","bad");
+    status("detail","หยุดทดสอบและส่งภาพผลลัพธ์ ไม่ต้องกดซ้ำ");
+  }finally{status("time",new Date().toISOString());}
+});
+init();
+</script></body></html>
