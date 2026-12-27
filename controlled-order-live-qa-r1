@@ -52,7 +52,7 @@ label{display:block;margin-top:12px}input[type=password]{width:100%;padding:12px
 </main>
 <script>
 "use strict";
-const LIFF_ID="REPLACE_WITH_NEW_LIFF_ID";
+const LIFF_ID="2013194618-j32s4ZrD";
 // Change only after separate Founder approval and controlled client release.
 const LIVE_CLIENT_RELEASED=false;
 const REVISION="KITTO_STEP_12_6_2_DEV_R1";
